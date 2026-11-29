@@ -86,8 +86,6 @@ export const PRIVATE_KINDS: Record<string, string> = {
   exit: "Out of private (EXIT)",
 };
 
-export const PRIVATE_PATH = "Directly in a cut: no miner and no block take part";
-
 /** Private transactions move from the pool directly to a finalized cut. */
 export function PrivateStages({ final }: { final: boolean }) {
   return (

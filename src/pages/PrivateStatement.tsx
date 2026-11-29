@@ -4,7 +4,7 @@ import { useApi } from "../api.ts";
 import { INPUT_COLUMNS } from "../components/lists.tsx";
 import { Facts, Pending, Section, Title } from "../components/page.tsx";
 import { Table } from "../components/table.tsx";
-import { AddressLink, Ago, Amount, CutLink, FullId, PRIVATE_KINDS, PRIVATE_PATH, PrivateStages } from "../components/values.tsx";
+import { AddressLink, Ago, Amount, CutLink, FullId, PRIVATE_KINDS, PrivateStages } from "../components/values.tsx";
 import { count } from "../format.ts";
 import { useLive } from "../live.tsx";
 
@@ -32,7 +32,6 @@ export function PrivateStatement({ digest }: { digest: string }) {
       <Facts
         rows={[
           ["Status", <PrivateStages final={final} />],
-          ["Path", PRIVATE_PATH],
           ["Finalized in cut", data.height === null ? "Not yet" : <CutLink height={data.height} />],
           ["Confirmations", count(data.confirmations)],
           ["Finalized", <Ago millis={data.finalized_at_millis} />],
