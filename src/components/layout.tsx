@@ -161,7 +161,7 @@ export function Footer() {
           <a href="https://wallet.tenrai-technologies.org/">Wallet</a>
           <a href="https://api.tenrai-technologies.org/">API</a>
           <a href="https://docs.tenrai-technologies.org/">Docs</a>
-          <a href="https://github.com/tenrai-technologies/">GitHub</a>
+          <a href="https://github.com/Tenrai-Technologies-Official">GitHub</a>
         </nav>
         <p className="site-foot__copy">
           © <a href="https://tenrai-technologies.org/">Tenrai Technologies</a>
