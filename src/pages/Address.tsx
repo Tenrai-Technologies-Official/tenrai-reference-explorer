@@ -9,6 +9,12 @@ import { Amount, Badge, CutLink, FullId, Hash, Lifecycle } from "../components/v
 import { count, source } from "../format.ts";
 import { useLive } from "../live.tsx";
 
+const LOCK_PROFILE_LABELS = {
+  direct_mldsa65: "Direct ML-DSA-65",
+  threshold_mldsa65: "Threshold ML-DSA-65",
+  native_lock: "Native lock",
+};
+
 const COLUMNS: Column<AddressEvent>[] = [
   { label: "Cut", cell: (row) => <CutLink height={row.finalized_height} /> },
   { label: "Event", cell: (row) => <Badge tone={row.kind === "received" ? "good" : undefined}>{row.kind}</Badge> },
@@ -67,7 +73,7 @@ export function Address({ address }: { address: string }) {
           <Facts
             rows={[
               ["Address", <FullId id={address} />],
-              ["Lock profile", addressLockProfile(address)],
+              ["Lock profile", LOCK_PROFILE_LABELS[addressLockProfile(address)]],
               ...(verification ? [["Verification words", <span className="verify-words">{verification}</span>] as [string, ReactNode]] : []),
             ]}
           />
