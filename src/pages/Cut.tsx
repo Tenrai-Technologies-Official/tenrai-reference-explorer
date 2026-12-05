@@ -9,7 +9,6 @@ import { AddressLink, Ago, Amount, CutLink, FullId, Hash, Lifecycle } from "../c
 import { count, cutRewards, sum } from "../format.ts";
 import { useLive } from "../live.tsx";
 import { Link } from "../router.tsx";
-import { RewardSettlementNotice } from "../components/reward-settlement.ts";
 
 const COLUMNS: Column<TransactionView>[] = [
   { label: "Transaction", cell: (row) => <Hash id={row.transaction_id} to={`/transactions/${row.transaction_id}`} /> },
@@ -106,7 +105,6 @@ export function Cut({ height }: { height: number }) {
         ]}
       />
 
-      <RewardSettlementNotice />
       <div className="columns">
         <Section title="Settled mining rewards">
           {cut.rewards === null || miners === null ? (
