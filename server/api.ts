@@ -221,6 +221,14 @@ export function explorerApi(tenrai: TenraiClient, live: LiveCuts): Router {
     res.json(cursor === undefined ? await validatorPositions(req.params.id) : await tenrai.staking.validatorPositions(req.params.id, { cursor, limit: PAGE }));
   });
 
+  read("/validators/:id/detail", async (req, res) => {
+    res.json(await validator(req.params.id));
+  });
+
+  read("/validators/:id/slash", async (req, res) => {
+    res.json(await validatorSlash(req.params.id));
+  });
+
   read("/validators/:id", async (req, res) => {
     const id = req.params.id;
     const [detail, positions, slash] = await Promise.all([validator(id), validatorPositions(id), validatorSlash(id)]);

@@ -1,5 +1,4 @@
-import type { StakePositionView, ValidatorPositionList, ValidatorSlashStatus } from "@tenrai/sdk";
-import type { ValidatorPage } from "../../shared/api.ts";
+import type { StakePositionView, ValidatorDetail, ValidatorPositionList, ValidatorSlashStatus } from "@tenrai/sdk";
 import { useApi, useMore } from "../api.ts";
 import { Facts, Metric, MoreButton, Pending, Section, Title } from "../components/page.tsx";
 import { type Column, Table } from "../components/table.tsx";
@@ -33,9 +32,11 @@ const COLUMNS: Column<StakePositionView>[] = [
 
 export function Validator({ id }: { id: string }) {
   const refresh = useStakingRefresh();
-  const { data, error } = useApi<ValidatorPage>(`/api/validators/${id}`, refresh);
+  const { data, error } = useApi<ValidatorDetail>(`/api/validators/${id}/detail`, refresh);
+  const { data: positionsPage, error: positionsError } = useApi<ValidatorPositionList>(`/api/validators/${id}/positions`, refresh);
+  const { data: slash, error: slashError } = useApi<ValidatorSlashStatus>(`/api/validators/${id}/slash`, refresh);
   const more = useMore<ValidatorPositionList>(
-    data?.positions,
+    positionsPage,
     (page) => page.next_cursor,
     (cursor) => `/api/validators/${id}/positions?cursor=${encodeURIComponent(cursor)}`,
   );
@@ -47,8 +48,7 @@ export function Validator({ id }: { id: string }) {
       </>
     );
   }
-  const { validator } = data.detail;
-  const positions = uniquePositions([data.positions, ...more.pages]);
+  const { validator } = data;
   const active = validator.is_active;
 
   return (
@@ -66,7 +66,7 @@ export function Validator({ id }: { id: string }) {
           ["Last heartbeat", heartbeatText(validator)],
           ["Last certified attendance", attendanceText(validator)],
           ["Jail status", jailText(validator)],
-          ["Slash status", <SlashStatus status={data.slash} />],
+          ["Slash status", slash ? <SlashStatus status={slash} /> : slashError ? "Unavailable" : "Loading…"],
           ["Consensus key", <ConsensusKey value={validator.consensus_public_key} version={validator.consensus_key_version} />],
           ["Overlay endpoint", <Endpoint value={validator.overlay_endpoint_hex} />],
           ["Scheduled overlay endpoint", validator.pending_endpoint === null ? "None" : <Endpoint value={validator.pending_endpoint.overlay_endpoint_hex} note={pendingEndpointText(validator)} />],
@@ -74,19 +74,23 @@ export function Validator({ id }: { id: string }) {
           ["Exit requested", validator.exit_request_height === null ? "–" : <CutLink height={validator.exit_request_height} />],
         ]}
       />
-      <div className="grid metrics">
-        <Metric label="Bonded" value={<Amount atoms={data.positions.total_bonded} />} />
-        <Metric label="Delegated" value={<Amount atoms={data.positions.delegated} />} />
-        <Metric label="Stakers" value={count(data.positions.stakers)} />
+      {positionsPage && <div className="grid metrics">
+        <Metric label="Bonded" value={<Amount atoms={positionsPage.total_bonded} />} />
+        <Metric label="Delegated" value={<Amount atoms={positionsPage.delegated} />} />
+        <Metric label="Stakers" value={count(positionsPage.stakers)} />
         <Metric
           label="Open slots"
-          value={count(data.positions.available_position_slots)}
-          note={`of ${count(data.positions.position_capacity)}`}
+          value={count(positionsPage.available_position_slots)}
+          note={`of ${count(positionsPage.position_capacity)}`}
         />
-      </div>
+      </div>}
       <Section title="Stake positions">
-        <Table columns={COLUMNS} rows={positions} rowKey={(row) => row.position_id} empty="No live stake positions." />
-        <MoreButton {...more} />
+        {positionsPage ? (
+          <>
+            <Table columns={COLUMNS} rows={uniquePositions([positionsPage, ...more.pages])} rowKey={(row) => row.position_id} empty="No live stake positions." />
+            <MoreButton {...more} />
+          </>
+        ) : <Pending error={positionsError} />}
       </Section>
     </>
   );

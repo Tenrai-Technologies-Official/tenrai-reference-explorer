@@ -8,10 +8,11 @@ import { explorerApi } from "./api.ts";
 import type { LiveCuts } from "./live.ts";
 import { shared } from "./shared.ts";
 
-test("the overview lists and cut summary are available while secondary reads wait", { timeout: 5_000 }, async (context) => {
+test("the overview, cut and validator summaries are available while secondary reads wait", { timeout: 5_000 }, async (context) => {
   const delayed = Promise.withResolvers<never[]>();
   const cut = { cut: { height: 7 } };
   const tx = { transaction_id: "a".repeat(96) };
+  const detail = { validator: { validator_id: "b".repeat(96) } };
   const client = {
     node: { info: async () => ({}) },
     chain: { rates: () => delayed.promise, epoch: async () => ({}) },
@@ -26,6 +27,11 @@ test("the overview lists and cut summary are available while secondary reads wai
     blocks: { recent: async () => ({ blocks: [] }) },
     transactions: { recent: async () => ({ transactions: [tx] }) },
     privateTransfers: { cutItems: async () => null },
+    staking: {
+      validator: async () => detail,
+      validatorPositions: async () => ({ positions: await delayed.promise }),
+      validatorSlash: async () => ({ active_forfeiture: null }),
+    },
   } as unknown as TenraiClient;
   const app = express().use(explorerApi(client, {} as LiveCuts));
   const server = app.listen(0, "127.0.0.1");
@@ -42,21 +48,26 @@ test("the overview lists and cut summary are available while secondary reads wai
   };
   const overview = read<{ transactions: (typeof tx)[] }>("/overview");
   const fullCut = read<{ cut: typeof cut }>("/cuts/7");
-  const [cutPage, blocks, transactions, summary, executed] = await Promise.all([
+  const validatorPath = "/validators/" + detail.validator.validator_id;
+  const fullValidator = read<{ detail: typeof detail }>(validatorPath);
+  const [cutPage, blocks, transactions, summary, executed, validator] = await Promise.all([
     read<{ cuts: (typeof cut)[] }>("/cuts"),
     read<{ blocks: unknown[] }>("/blocks"),
     read<{ transactions: (typeof tx)[] }>("/transactions"),
     read<typeof cut>("/cuts/7/summary"),
     read<{ transactions: (typeof tx)[] }>("/cuts/7/transactions"),
+    read<typeof detail>(validatorPath + "/detail"),
   ]);
   assert.deepEqual(cutPage.cuts, [cut]);
   assert.deepEqual(blocks.blocks, []);
   assert.deepEqual(transactions.transactions, [tx]);
   assert.deepEqual(summary, cut);
   assert.deepEqual(executed.transactions, [tx]);
+  assert.deepEqual(validator, detail);
   delayed.resolve([]);
   assert.deepEqual((await overview).transactions, [tx]);
   assert.deepEqual((await fullCut).cut, cut);
+  assert.deepEqual((await fullValidator).detail, detail);
 });
 
 test("concurrent refreshes reuse a slow upstream read", async () => {
