@@ -39,13 +39,16 @@ export interface Status {
   sync: { synced: boolean; behindBy: number; peers: number } | null;
 }
 
-/** `GET /api/overview` */
-export interface Overview {
+export interface OverviewMetrics {
   node: NodeInfo;
   rates: ChainRates;
   mempool: MempoolInfo;
   epoch: EpochInfo;
   supply: CoinSupply;
+}
+
+/** `GET /api/overview` */
+export interface Overview extends OverviewMetrics {
   cuts: CutSummary[];
   /** Live block buffer. The overview displays the first `OVERVIEW_ROWS`. */
   blocks: BlockSummary[];
@@ -67,16 +70,19 @@ export interface RecentTransactions {
   older: boolean;
 }
 
-/** `GET /api/cuts/:height`, with the first page of its transactions. */
-export interface CutPage {
-  cut: CutView;
-  transactions: CutTransactions;
+export interface CutDetails {
   /** Reward recipients keyed by `transaction_id:output_index`. */
   paidTo: Record<string, string>;
   /** Null when private items are unavailable. */
   privateItems: PrivateCutItems | null;
   /** Cut that pays the stake reward accrued here. */
   payoutFrom: number | null;
+}
+
+/** `GET /api/cuts/:height`, with the first page of its transactions. */
+export interface CutPage extends CutDetails {
+  cut: CutView;
+  transactions: CutTransactions;
 }
 
 /** `GET /api/blocks/:id`, with the cut that paid its reward once it is paid. */

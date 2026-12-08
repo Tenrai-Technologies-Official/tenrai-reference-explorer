@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -39,17 +39,35 @@ export interface Loaded<T> {
 /** Retain the current response while fetching a refresh. */
 export function useApi<T>(path: string, refresh?: unknown): Loaded<T> {
   const [state, setState] = useState<Loaded<T> & { path?: string }>({});
+  const pending = useRef<AbortController | null>(null);
   useEffect(() => {
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, [path]);
+  useEffect(() => {
+    if (pending.current) {
+      return;
+    }
     const controller = new AbortController();
+    pending.current = controller;
     getJson<T>(path, controller.signal).then(
-      (data) => setState({ path, data }),
+      (data) => {
+        if (!controller.signal.aborted) {
+          setState({ path, data });
+        }
+      },
       (error: unknown) => {
         if (!controller.signal.aborted) {
           setState((last) => ({ path, data: last.path === path ? last.data : undefined, error: asApiError(error) }));
         }
       },
-    );
-    return () => controller.abort();
+    ).finally(() => {
+      if (pending.current === controller) {
+        pending.current = null;
+      }
+    });
   }, [path, refresh]);
   return state.path === path ? state : {};
 }

@@ -1,4 +1,5 @@
-import { OVERVIEW_ROWS, type Overview as OverviewData } from "../../shared/api.ts";
+import type { CutList } from "@tenrai/sdk";
+import { OVERVIEW_ROWS, type OverviewMetrics, type RecentBlocks, type RecentTransactions } from "../../shared/api.ts";
 import { useApi } from "../api.ts";
 import { BlockTable, CutTable, TransactionTable } from "../components/lists.tsx";
 import { DagArt } from "../components/icons.tsx";
@@ -11,16 +12,10 @@ import { Link } from "../router.tsx";
 
 export function Overview() {
   const { tick } = useLive();
-  const { data, error } = useApi<OverviewData>("/api/overview", tick);
-  if (!data) {
-    return <Pending error={error} />;
-  }
-  const { node, rates, mempool, epoch, supply } = data;
-  // Use the longest hashrate window to smooth individual blocks.
-  const recent = rates.windows.reduce<(typeof rates.windows)[number] | undefined>(
-    (longest, window) => (longest === undefined || window.seconds > longest.seconds ? window : longest),
-    undefined,
-  );
+  const metrics = useApi<OverviewMetrics>("/api/overview/metrics", tick);
+  const cuts = useApi<CutList>("/api/cuts", tick);
+  const blocks = useApi<RecentBlocks>("/api/blocks", tick);
+  const transactions = useApi<RecentTransactions>("/api/transactions", tick);
 
   return (
     <>
@@ -32,6 +27,26 @@ export function Overview() {
         <Search hero />
       </section>
 
+      {metrics.data ? <Metrics {...metrics.data} /> : <Pending error={metrics.error} />}
+      <Section title="Latest cuts" action={<Link className="link" to="/cuts">All cuts</Link>}>
+        {cuts.data ? <CutTable cuts={cuts.data.cuts.slice(0, OVERVIEW_ROWS)} short live /> : <Pending error={cuts.error} />}
+      </Section>
+      <Section title="Latest blocks" action={<Link className="link" to="/blocks">More blocks</Link>}>
+        {blocks.data ? <BlockTable blocks={blocks.data.blocks} short live limit={OVERVIEW_ROWS} /> : <Pending error={blocks.error} />}
+      </Section>
+      <Section title="Latest transactions" action={<Link className="link" to="/transactions">More transactions</Link>}>
+        {transactions.data ? <TransactionTable transactions={transactions.data.transactions.slice(0, OVERVIEW_ROWS)} short live /> : <Pending error={transactions.error} />}
+      </Section>
+    </>
+  );
+}
+
+function Metrics({ node, rates, mempool, epoch, supply }: OverviewMetrics) {
+  const recent = rates.windows.reduce<(typeof rates.windows)[number] | undefined>(
+    (longest, window) => (longest === undefined || window.seconds > longest.seconds ? window : longest),
+    undefined,
+  );
+  return (
       <div className="grid metrics">
         <Metric
           icon="height"
@@ -58,16 +73,5 @@ export function Overview() {
         <Metric icon="coins" label="Circulating supply" value={trai(supply.circulating_supply)} note={`of ${trai(supply.max_supply)}${BigInt(supply.private_supply) > 0n ? `, ${trai(supply.private_supply)} private` : ""}`} />
       </div>
 
-      <Section title="Latest cuts" action={<Link className="link" to="/cuts">All cuts</Link>}>
-        <CutTable cuts={data.cuts} short live />
-      </Section>
-      <Section title="Latest blocks" action={<Link className="link" to="/blocks">More blocks</Link>}>
-        <BlockTable blocks={data.blocks} short live limit={OVERVIEW_ROWS} />
-      </Section>
-
-      <Section title="Latest transactions" action={<Link className="link" to="/transactions">More transactions</Link>}>
-        <TransactionTable transactions={data.transactions} short live />
-      </Section>
-    </>
   );
 }

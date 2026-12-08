@@ -6,12 +6,11 @@ export function shared<T>(millis: number, load: () => Promise<T>): () => Promise
     if (answer === undefined || Date.now() >= fresh) {
       const loading = load();
       answer = loading;
-      fresh = Date.now() + millis;
-      loading.catch(() => {
-        if (answer === loading) {
-          answer = undefined;
-        }
-      });
+      fresh = Infinity;
+      loading.then(
+        () => { fresh = Date.now() + millis; },
+        () => { answer = undefined; },
+      );
     }
     return answer;
   };

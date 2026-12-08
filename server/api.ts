@@ -8,9 +8,11 @@ import {
   type AddressPage,
   type UnconfirmedPayment,
   type BlockPage,
+  type CutDetails,
   type CutPage,
   type MempoolPage,
   type Overview,
+  type OverviewMetrics,
   type PaidIn,
   type RecentBlocks,
   type RecentTransactions,
@@ -53,27 +55,15 @@ export function explorerApi(tenrai: TenraiClient, live: LiveCuts): Router {
     };
   });
 
-  const overview = shared(1_000, async (): Promise<Overview> => {
-    const [node, rates, mempool, epoch, supply, cuts, blocks, transactions] = await Promise.all([
+  const metrics = shared(1_000, async (): Promise<OverviewMetrics> => {
+    const [node, rates, mempool, epoch, supply] = await Promise.all([
       tenrai.node.info(),
       tenrai.chain.rates(),
       tenrai.mempool.info(),
       tenrai.chain.epoch(),
       tenrai.economics.supply(),
-      tenrai.cuts.list({ limit: OVERVIEW_ROWS }),
-      tenrai.blocks.recent({ limit: LIVE_BLOCKS }),
-      tenrai.transactions.recent({ limit: OVERVIEW_ROWS }),
     ]);
-    return {
-      node,
-      rates,
-      mempool,
-      epoch,
-      supply,
-      cuts: cuts.cuts,
-      blocks: blocks.blocks,
-      transactions: transactions.transactions,
-    };
+    return { node, rates, mempool, epoch, supply };
   });
 
   const mempool = shared(1_000, async (): Promise<MempoolPage> => {
@@ -106,43 +96,69 @@ export function explorerApi(tenrai: TenraiClient, live: LiveCuts): Router {
   const transactionPages = Array.from({ length: RECENT_PAGES }, (_, index) =>
     shared(1_000, () => tenrai.transactions.recent({ limit: (index + 1) * PAGE })),
   );
+  const latestCuts = shared(1_000, () => tenrai.cuts.list({ limit: 25 }));
+  const liveBlocks = blockPages[LIVE_BLOCKS / PAGE - 1]!;
+  const liveTransactions = transactionPages[0]!;
+  const cutSummary = sharedBy(1_000, 128, (height: number) => tenrai.cuts.get(height));
+  const cutDetails = sharedBy(1_000, 128, async (height: number): Promise<CutDetails> => {
+    const [changes, interval, privateItems] = await Promise.all([
+      tenrai.cuts.changes(height, { limit: CHANGES }).catch(() => null),
+      accountingInterval(),
+      tenrai.privateTransfers.cutItems(height).catch(() => null),
+    ]);
+    return { paidTo: paidTo(changes), payoutFrom: payoutFrom(height, interval), privateItems };
+  });
+  const cutTransactions = sharedBy(1_000, 128, (height: number) => tenrai.cuts.transactions(height, { limit: PAGE }));
 
   read("/status", async (_req, res) => {
     res.json(await status());
   });
 
   read("/overview", async (_req, res) => {
-    res.json(await overview());
+    const [stats, cuts, blocks, transactions] = await Promise.all([metrics(), latestCuts(), liveBlocks(), liveTransactions()]);
+    res.json({
+      ...stats,
+      cuts: cuts.cuts.slice(0, OVERVIEW_ROWS),
+      blocks: blocks.blocks,
+      transactions: transactions.transactions.slice(0, OVERVIEW_ROWS),
+    } satisfies Overview);
+  });
+
+  read("/overview/metrics", async (_req, res) => {
+    res.json(await metrics());
   });
 
   api.get("/live", (req, res) => live.follow(req, res));
 
   read("/cuts", async (req, res) => {
     const before = text(req.query.before);
-    res.json(await tenrai.cuts.list({ before: before === undefined ? undefined : Number(before), limit: 25 }));
+    res.json(before === undefined ? await latestCuts() : await tenrai.cuts.list({ before: Number(before), limit: 25 }));
   });
 
   read("/cuts/:height", async (req, res) => {
     const height = Number(req.params.height);
-    const [cut, transactions, changes, intervalCuts, privateItems] = await Promise.all([
-      tenrai.cuts.get(height),
-      tenrai.cuts.transactions(height, { limit: PAGE }),
-      tenrai.cuts.changes(height, { limit: CHANGES }).catch(() => null),
-      accountingInterval(),
-      tenrai.privateTransfers.cutItems(height).catch(() => null),
-    ]);
-    res.json({ cut, transactions, paidTo: paidTo(changes), payoutFrom: payoutFrom(height, intervalCuts), privateItems } satisfies CutPage);
+    const [cut, transactions, details] = await Promise.all([cutSummary(height), cutTransactions(height), cutDetails(height)]);
+    res.json({ cut, transactions, ...details } satisfies CutPage);
+  });
+
+  read("/cuts/:height/summary", async (req, res) => {
+    res.json(await cutSummary(Number(req.params.height)));
+  });
+
+  read("/cuts/:height/details", async (req, res) => {
+    res.json(await cutDetails(Number(req.params.height)));
   });
 
   read("/cuts/:height/transactions", async (req, res) => {
     const height = Number(req.params.height);
-    res.json(await tenrai.cuts.transactions(height, { cursor: text(req.query.cursor), limit: PAGE }));
+    const cursor = text(req.query.cursor);
+    res.json(cursor === undefined ? await cutTransactions(height) : await tenrai.cuts.transactions(height, { cursor, limit: PAGE }));
   });
 
   read("/blocks", async (req, res) => {
     const page = recentPage(req.query.page);
     if (page === 1) {
-      const { blocks } = await blockPages[LIVE_BLOCKS / PAGE - 1]!();
+      const { blocks } = await liveBlocks();
       res.json({ blocks, page, older: blocks.length > PAGE } satisfies RecentBlocks);
       return;
     }

@@ -1,6 +1,6 @@
-import type { CutTransactions, RewardReference, StakePayoutReference, TransactionView } from "@tenrai/sdk";
+import type { CutTransactions, CutView, RewardReference, StakePayoutReference, TransactionView } from "@tenrai/sdk";
 import type { ReactNode } from "react";
-import type { CutPage } from "../../shared/api.ts";
+import type { CutDetails } from "../../shared/api.ts";
 import { useApi, useMore } from "../api.ts";
 import { BlockIds } from "../components/lists.tsx";
 import { Facts, MoreButton, Pending, Section, Title } from "../components/page.tsx";
@@ -53,13 +53,15 @@ const outputKey = (row: { transaction_id: string; output_index: number }) => `${
 
 export function Cut({ height }: { height: number }) {
   const { tick } = useLive();
-  const { data, error } = useApi<CutPage>(`/api/cuts/${height}`, tick);
+  const { data: cut, error } = useApi<CutView>(`/api/cuts/${height}/summary`, tick);
+  const { data: details, error: detailError } = useApi<CutDetails>(`/api/cuts/${height}/details`, tick);
+  const { data: firstTransactions, error: transactionError } = useApi<CutTransactions>(`/api/cuts/${height}/transactions`, tick);
   const more = useMore<CutTransactions>(
-    data?.transactions,
+    firstTransactions,
     (page) => page.next_cursor,
     (cursor) => `/api/cuts/${height}/transactions?cursor=${cursor}`,
   );
-  if (!data) {
+  if (!cut) {
     return (
       <>
         <Title eyebrow="Cut" title={`Cut ${count(height)}`} />
@@ -67,11 +69,12 @@ export function Cut({ height }: { height: number }) {
       </>
     );
   }
-  const { cut } = data;
-  const transactions = [data.transactions, ...more.pages].flatMap((page) => page.transactions);
+  const transactions = firstTransactions ? [firstTransactions, ...more.pages].flatMap((page) => page.transactions) : [];
   const miners = cut.rewards === null ? null : sum(cut.rewards.map((reward) => reward.amount));
   const payouts = cut.stake_payouts ?? [];
   const rewards = cutRewards(miners, cut.stake_rewards);
+  const owners = details?.paidTo ?? {};
+  const privateItems = details?.privateItems;
 
   return (
     <>
@@ -117,7 +120,7 @@ export function Cut({ height }: { height: number }) {
                   ["Blocks settled", count(cut.rewards.length)],
                 ]}
               />
-              <Table columns={minerColumns(data.paidTo)} rows={cut.rewards} rowKey={outputKey} empty="This cut paid no mining rewards." fold={FOLD} />
+              <Table columns={minerColumns(owners)} rows={cut.rewards} rowKey={outputKey} empty="This cut paid no mining rewards." fold={FOLD} />
             </>
           )}
         </Section>
@@ -129,12 +132,12 @@ export function Cut({ height }: { height: number }) {
               <Facts
                 rows={[
                   ["To the staking pool", <Amount atoms={cut.stake_rewards} />],
-                  ...payoutRow(data.payoutFrom, height + cut.confirmations - 1),
+                  ...payoutRow(details?.payoutFrom ?? null, height + cut.confirmations - 1),
                   ["Settled staking rewards", <Amount atoms={sum(payouts.map((payout) => payout.amount))} />],
                   ["Positions settled", count(payouts.length)],
                 ]}
               />
-              <Table columns={stakerColumns(data.paidTo)} rows={payouts} rowKey={outputKey} empty="No position payouts in this cut." fold={FOLD} />
+              <Table columns={stakerColumns(owners)} rows={payouts} rowKey={outputKey} empty="No position payouts in this cut." fold={FOLD} />
             </>
           )}
         </Section>
@@ -149,13 +152,14 @@ export function Cut({ height }: { height: number }) {
         </Section>
       </div>
 
-      {data.privateItems && data.privateItems.statements.length + data.privateItems.registrations.length > 0 && (
+      {!details && detailError && <Pending error={detailError} />}
+      {privateItems && privateItems.statements.length + privateItems.registrations.length > 0 && (
         <Section title="Private items">
           <p className="notice">
-            {count(data.privateItems.statements.length)} private statements and {count(data.privateItems.registrations.length)} registrations ran in this cut.
+            {count(privateItems.statements.length)} private statements and {count(privateItems.registrations.length)} registrations ran in this cut.
           </p>
           <ul className="plain-list">
-            {data.privateItems.statements.map((statement) => (
+            {privateItems.statements.map((statement) => (
               <li key={statement.digest}>
                 {statement.class}: <Hash id={statement.digest} to={`/private/${statement.digest}`} />
               </li>
@@ -165,8 +169,12 @@ export function Cut({ height }: { height: number }) {
       )}
 
       <Section title="Transactions">
-        <Table columns={COLUMNS} rows={transactions} rowKey={(row) => row.transaction_id} empty="This cut executed no transactions." />
-        <MoreButton {...more} />
+        {firstTransactions ? (
+          <>
+            <Table columns={COLUMNS} rows={transactions} rowKey={(row) => row.transaction_id} empty="This cut executed no transactions." />
+            <MoreButton {...more} />
+          </>
+        ) : <Pending error={transactionError} />}
       </Section>
     </>
   );
