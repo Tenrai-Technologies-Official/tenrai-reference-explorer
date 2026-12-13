@@ -20,7 +20,7 @@ export function pendingCommissionText(validator: ValidatorView): string {
 }
 
 export function activityText(validator: ValidatorView): string {
-  return validator.is_active ? "Active" : validator.inactive_reasons.join(", ");
+  return validator.is_active ? "Active" : validator.inactive_reasons.join(", ") || "Outside the committee";
 }
 
 export function heartbeatText(validator: ValidatorView): string {
