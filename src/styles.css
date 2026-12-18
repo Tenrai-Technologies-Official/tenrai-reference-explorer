@@ -793,6 +793,12 @@ h2 {
   gap: 0.6rem;
 }
 
+.card .label > span:not(.card__icon) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
 .card__icon {
   display: grid;
   place-items: center;
@@ -1774,8 +1780,15 @@ code {
 
   }
 
-  .card.wide {
+  .card.wide,
+  .grid.metrics .card.wide:last-child {
       grid-column: auto;
+
+  }
+
+  .segment {
+      flex-wrap: wrap;
+      border-radius: 1rem;
 
   }
 }
